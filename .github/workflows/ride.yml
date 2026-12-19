@@ -1,0 +1,43 @@
+name: ride-forecast
+on:
+  schedule:
+    - cron: "0 9 * * 4"   # 木曜18:00 JST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: boolean
+        default: true
+        description: "送信しない（画像と文面だけ作る）"
+permissions:
+  contents: write
+concurrency: ride-forecast
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests pillow
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - run: python ride_forecast.py build
+      - if: ${{ inputs.dry_run == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: |
+            docs/ride/
+            out/
+      - if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/ride
+          git commit -m "ride forecast $(date +%Y%m%d)"
+          git push
+      - if: ${{ inputs.dry_run != true }}
+        run: python ride_forecast.py send
+        env:
+          PAGES_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_GROUP_ID: ${{ secrets.LINE_GROUP_ID }}
