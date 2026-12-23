@@ -374,7 +374,7 @@ def draw_panel(d, y, h, r):
            f"・雨{p['rain']:.1f}mm（{p['rain_hours']}時間）{snow(p['snow'])}　前夜最低{n0(nt['tmin'], '°')}",
            font=font(26), fill=GRAY)
     draw_rain_strip(d, x, W - 96, y + 584, r)
-    d.text((x, y + 718), f"日の出 {r['sunrise']}　4時の気温 {n0(r['tstart'], '°')}", font=font(26), fill=MUTED)
+    d.text((x, y + 728), f"日の出 {r['sunrise']}　4時の気温 {n0(r['tstart'], '°')}", font=font(26), fill=MUTED)
 
 
 def draw_rain_strip(d, x0, x1, y, r):
@@ -388,18 +388,18 @@ def draw_rain_strip(d, x0, x1, y, r):
         cx0, cy0 = x0 + k * cw, y + 38
         wet = mm >= 0.1
         # 雨のマスは薄い青の背景＋青い枠、下の青い棒は量に比例
-        d.rounded_rectangle((cx0 + 3, cy0, cx0 + cw - 3, cy0 + 80), radius=10,
+        d.rounded_rectangle((cx0 + 3, cy0, cx0 + cw - 3, cy0 + 90), radius=10,
                             fill=RAIN_BG if wet else "#F3F4F6", outline=BLUE if wet else LINE_C, width=2)
         label = ("前" if k < 6 else "当") + f"{h0}時"
         d.text((cx0 + cw / 2, cy0 + 8), label, font=font(20), fill=RAIN_INK if wet else MUTED, anchor="ma")
-        d.text((cx0 + cw / 2, cy0 + 34), f"{mm:.1f}", font=font(28, True), fill=RAIN_INK if wet else MUTED, anchor="ma")
+        d.text((cx0 + cw / 2, cy0 + 32), f"{mm:.1f}", font=font(28, True), fill=RAIN_INK if wet else MUTED, anchor="ma")
         if wet:
             bw = (cw - 22) * min(mm / 3, 1)  # 3mm以上で満タン
-            d.rounded_rectangle((cx0 + 11, cy0 + 68, cx0 + 11 + max(bw, 8), cy0 + 74), radius=3, fill=BLUE)
+            d.rounded_rectangle((cx0 + 11, cy0 + 78, cx0 + 11 + max(bw, 8), cy0 + 84), radius=3, fill=BLUE)
 
 
 def make_image(results, now, path):
-    heights = [190 if r["nodata"] else 756 for r in results]  # 予報なしの日は小さいパネル
+    heights = [190 if r["nodata"] else 766 for r in results]  # 予報なしの日は小さいパネル
     H = 168 + sum(h + 16 for h in heights) + 140
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
