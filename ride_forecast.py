@@ -236,6 +236,7 @@ def make_text(results):
         lines.append(f"最低{n0(r['tmin'], '°')}（体感{n0(r['feel'], '°')}） 風{n0(r['wind'], 'm')} "
                      f"突風{n0(r['gust'], 'm')} 雨{n0(r['prob'], '%')}")
     lines.append("詳しくは画像を見てね")
+    lines.append("※参考の予報です（データ: Open-Meteo）")
     return "\n".join(lines)
 
 

@@ -16,15 +16,21 @@
    1. Googleスプレッドシートを新規作成 → 拡張機能 → Apps Script に `gas/webhook.gs` を貼る。
    2. デプロイ → 新しいデプロイ → ウェブアプリ（実行ユーザー：自分、アクセス：全員）。URLをコピー。
    3. LINE DevelopersのWebhook URLに貼り、「Webhookの利用」をオン。「検証」は失敗表示になることがあるが気にしない。
-   4. 一緒に走る人とのLINEグループにボットを招待 → スプレッドシートに groupId（`C` で始まる文字列）が記録される。
-   5. それを Secrets に `LINE_GROUP_ID` として登録。
-   6. 「Webhookの利用」をオフに戻し、Apps Scriptのデプロイをアーカイブ（無効化）。
+   4. 招待前にグループへ「週末の予報ボットを入れるね。招待した直後だけ発言がボットに届くけど、保存はしないよ」とひと言伝える。
+   5. ボットを招待 → スプレッドシートに groupId が記録される。
+   6. Secrets に `LINE_GROUP_ID` として登録。
+   7. 「Webhookの利用」をオフに戻し、Apps Scriptのデプロイをアーカイブ。
+   8. スプレッドシートの groupId の行を削除（シートごとでも可）。ここまで当日中に。
 5. **GitHub Pages**：Settings → Pages → Branch `main` / フォルダ `/docs`。
 6. Actions → ride-forecast → Run workflow
    - まず `dry_run` にチェックのまま実行 → 成果物 `preview` の画像を確認
    - 次にチェックを外して実行 → グループに届くか確認
 
 ## メモ
+- プライバシーポリシー：docs/privacy.html（https://sagasuke1203-jp.github.io/ride-forecast/privacy.html）。LINEユーザーデータポリシー 2.2 の公開義務のため。
+- 文面に「参考の予報・データ: Open-Meteo」を入れている（CC BY 4.0 表記と、公式情報に見せないため）。
+- 送ったメッセージは取り消せない。間違えたら「【訂正】」と明記して送り直す。
+- LINE公式アカウントは1年以上管理画面に入らないと停止されることがある。
 - 通数は「グループの人数 × 回数」。3人・週1回なら月12〜15通程度（無料は月200通）。
 - GitHubのcronは数分〜数十分遅れることがある。
 - 判定ルールは「朝ライド判定」ウィジェットと同じ。
