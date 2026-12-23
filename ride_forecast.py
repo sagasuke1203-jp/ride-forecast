@@ -194,6 +194,19 @@ def judge_day(s, day, today):
     night = {"tmin": min(nt) if nt else None, "rain": sum(s.prim("precipitation", nk)),
              "snow": sum(s.prim("snowfall", nk))}
 
+    # 前日6時〜当日4時の雨を3時間ごとに（最後は3〜4時の1時間）
+    buckets = []
+    for d0, h0, h1 in [(prev, 6, 9), (prev, 9, 12), (prev, 12, 15), (prev, 15, 18),
+                       (prev, 18, 21), (prev, 21, 24), (day, 0, 3), (day, 3, 4)]:
+        buckets.append((h0, sum(s.prim("precipitation", keys(d0, range(h0, h1))))))
+    # 最後に雨（0.1mm以上）が降った時刻と、走り出し（4時）までの時間
+    last_rain = None
+    seq = [(prev, h) for h in range(24)] + [(day, h) for h in range(4)]
+    for i, (d0, h) in enumerate(seq):
+        v = s.prim_at("precipitation", f"{d0.isoformat()}T{h:02d}:00")
+        if v is not None and v >= 0.1:
+            last_rain = {"day": "当日" if d0 == day else "前日", "hour": h, "dry_hours": len(seq) - i - 1}
+
     chart_keys = keys(day, range(11))
     return {
         "date": day, "nodata": False, "verdict": verdict, "conf": conf, "freeze": freeze,
@@ -201,6 +214,7 @@ def judge_day(s, day, today):
         "rain": rain, "prob": prob, "concerns": concerns, "lead": lead,
         "spread": spread, "split": split, "nmodels": len(mtmins),
         "prev": prev_info, "night": night, "sunrise": sunrise(day),
+        "buckets": buckets, "last_rain": last_rain,
         "chart_temp": [s.prim_at("temperature_2m", k) for k in chart_keys],
         "chart_rain": [s.prim_at("precipitation", k) for k in chart_keys],
     }
@@ -223,6 +237,18 @@ def mdw(day):
     return f"{day.month}/{day.day}({WD[day.weekday()]})"
 
 
+def rain_stop(r):
+    lr = r["last_rain"]
+    if lr is None:
+        return "前日から雨なし"
+    if lr["dry_hours"] == 0:
+        return "走り出しまで雨"
+    day, hour = lr["day"], lr["hour"] + 1  # その1時間の終わりに雨がやんだ
+    if hour == 24:
+        day, hour = "当日", 0
+    return f"雨やみ{day}{hour}時ごろ（走り出し{lr['dry_hours']}時間前）"
+
+
 def make_text(results):
     lines = ["宮ヶ瀬 朝ライド（4〜8時）"]
     for r in results:
@@ -235,17 +261,21 @@ def make_text(results):
         lines.append(head)
         lines.append(f"最低{n0(r['tmin'], '°')}（体感{n0(r['feel'], '°')}） 風{n0(r['wind'], 'm')} "
                      f"突風{n0(r['gust'], 'm')} 雨{n0(r['prob'], '%')}")
+        lines.append(f"走る時間の雨{r['rain']:.1f}mm・{rain_stop(r)}")
     lines.append("詳しくは画像を見てね")
     lines.append("※参考の予報です（データ: Open-Meteo）")
     return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- 画像
-BG, PANEL, INK, GRAY, MUTED, BAND = "#0F1318", "#1B2129", "#F3F5F7", "#B9BEC4", "#8A9099", "#232B35"
-COLOR = {"○": "#4ADE80", "△": "#FFC83D", "×": "#FF6B5A", None: "#8A9099"}
+# 白地の明るい配色（スマホで明るい場所でも読みやすいように）
+BG, PANEL, INK, GRAY, MUTED, BAND = "#EEF1F5", "#FFFFFF", "#111827", "#374151", "#6B7280", "#EEF3FA"
+LINE_C = "#D9DEE5"  # パネルの枠線
+COLOR = {"○": "#15803D", "△": "#B45309", "×": "#DC2626", None: "#6B7280"}
 LABEL = {"○": "○ 行ける", "△": "△ 注意", "×": "× 見送り"}
-AMBER, BLUE = "#FFC83D", "#60A5FA"
-W, H = 1080, 1600
+AMBER, BLUE = "#E07B00", "#2563EB"
+RAIN_BG, RAIN_INK = "#DBEAFE", "#1E3A8A"  # 雨のマスの背景と数字
+W, H = 1080, 1860
 
 FONT_CANDIDATES = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -282,12 +312,12 @@ def draw_chart(d, x0, x1, y0, y1, temps, rains):
     px = lambda i: x0 + (x1 - x0) * i / 10
     d.rectangle((px(4) - 20, y0, px(8) + 20, y1 + 6), fill=BAND)
     d.text(((px(4) + px(8)) / 2, y0 + 6), "走る時間 4〜8時", font=font(22), fill=MUTED, anchor="ma")
-    d.text((x0 - 20, y0 + 6), "黄＝気温　青＝雨", font=font(22), fill=MUTED)
+    d.text((x0 - 20, y0 + 6), "オレンジ＝気温　青＝雨", font=font(22), fill=MUTED)
 
     cy0, cy1 = y0 + 70, y1 - 10  # 線の上下（ラベルの分だけ余白）
     for i, r in enumerate(rains):
         if r and r >= 0.1:
-            bh = min(28 * r, cy1 - y0 - 40)
+            bh = max(6, min(45 * r, 70))  # 1mm≒45px、約1.5mm以上は頭打ち（気温の線と重なりすぎないように）
             d.rounded_rectangle((px(i) - 14, cy1 - bh, px(i) + 14, cy1), radius=6, fill=BLUE)
     tv = [t for t in temps if t is not None]
     if tv:
@@ -307,11 +337,15 @@ def draw_chart(d, x0, x1, y0, y1, temps, rains):
             d.text((x, y - 16), f"{round(t)}°", font=font(22), fill=INK, anchor="ms")
     for i in range(11):
         d.text((px(i), y1 + 14), f"{i}時", font=font(20), fill=MUTED, anchor="ma")
+        r = rains[i] if i < len(rains) else None
+        mm = "-" if r is None else ("0" if r < 0.05 else f"{r:.1f}")
+        d.text((px(i), y1 + 42), mm, font=font(20, True), fill=BLUE if r and r >= 0.1 else MUTED, anchor="ma")
+    d.text((x0 - 20, y1 + 42), "mm", font=font(18), fill=MUTED, anchor="ra")
 
 
 def draw_panel(d, y, h, r):
     color = COLOR[None if r["nodata"] else r["verdict"]]
-    d.rounded_rectangle((48, y, W - 48, y + h), radius=36, fill=PANEL)
+    d.rounded_rectangle((48, y, W - 48, y + h), radius=36, fill=PANEL, outline=LINE_C, width=2)
     d.rounded_rectangle((76, y + 32, 88, y + h - 32), radius=6, fill=color)
     x = 120
     day = r["date"]
@@ -330,27 +364,50 @@ def draw_panel(d, y, h, r):
             ("突風", n0(r["gust"], "m/s")), ("降水確率", n0(r["prob"], "%"))]
     cw = (W - 96 - x) / 5
     for k, (a, b) in enumerate(cols):
-        d.text((x + k * cw, y + 416), a, font=font(24), fill=GRAY)
-        d.text((x + k * cw, y + 446), b, font=font(38, True), fill=INK)
+        d.text((x + k * cw, y + 452), a, font=font(24), fill=GRAY)
+        d.text((x + k * cw, y + 482), b, font=font(38, True), fill=INK)
 
     p, nt = r["prev"], r["night"]
     pd_ = day - dt.timedelta(days=1)
     snow = lambda v: f"・雪{v:.0f}cm" if v >= 0.5 else ""
-    d.text((x, y + 506), f"前日 {pd_.month}/{pd_.day}：最高{n0(p['tmax'], '°')}・最低{n0(p['tmin'], '°')}"
-           f"・雨{p['rain']:.1f}mm（{p['rain_hours']}時間）{snow(p['snow'])}", font=font(26), fill=GRAY)
-    d.text((x, y + 542), f"前夜 18〜3時：最低{n0(nt['tmin'], '°')}・雨{nt['rain']:.1f}mm{snow(nt['snow'])}",
+    d.text((x, y + 542), f"前日 {pd_.month}/{pd_.day}：最高{n0(p['tmax'], '°')}・最低{n0(p['tmin'], '°')}"
+           f"・雨{p['rain']:.1f}mm（{p['rain_hours']}時間）{snow(p['snow'])}　前夜最低{n0(nt['tmin'], '°')}",
            font=font(26), fill=GRAY)
-    d.text((x, y + 578), f"日の出 {r['sunrise']}　4時の気温 {n0(r['tstart'], '°')}", font=font(26), fill=MUTED)
+    draw_rain_strip(d, x, W - 96, y + 584, r)
+    d.text((x, y + 718), f"日の出 {r['sunrise']}　4時の気温 {n0(r['tstart'], '°')}", font=font(26), fill=MUTED)
+
+
+def draw_rain_strip(d, x0, x1, y, r):
+    """前日6時〜当日4時の雨を3時間ごとのマスで。雨のマスは青く塗る"""
+    lr = r["last_rain"]
+    head = "前日〜走り出しまでの雨　" + rain_stop(r)
+    d.text((x0, y), head, font=font(24, True), fill=INK if lr else GRAY)
+    cells = r["buckets"]
+    cw = (x1 - x0) / len(cells)
+    for k, (h0, mm) in enumerate(cells):
+        cx0, cy0 = x0 + k * cw, y + 38
+        wet = mm >= 0.1
+        # 雨のマスは薄い青の背景＋青い枠、下の青い棒は量に比例
+        d.rounded_rectangle((cx0 + 3, cy0, cx0 + cw - 3, cy0 + 80), radius=10,
+                            fill=RAIN_BG if wet else "#F3F4F6", outline=BLUE if wet else LINE_C, width=2)
+        label = ("前" if k < 6 else "当") + f"{h0}時"
+        d.text((cx0 + cw / 2, cy0 + 8), label, font=font(20), fill=RAIN_INK if wet else MUTED, anchor="ma")
+        d.text((cx0 + cw / 2, cy0 + 34), f"{mm:.1f}", font=font(28, True), fill=RAIN_INK if wet else MUTED, anchor="ma")
+        if wet:
+            bw = (cw - 22) * min(mm / 3, 1)  # 3mm以上で満タン
+            d.rounded_rectangle((cx0 + 11, cy0 + 68, cx0 + 11 + max(bw, 8), cy0 + 74), radius=3, fill=BLUE)
 
 
 def make_image(results, now, path):
+    heights = [190 if r["nodata"] else 756 for r in results]  # 予報なしの日は小さいパネル
+    H = 168 + sum(h + 16 for h in heights) + 140
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     d.text((64, 44), "宮ヶ瀬 朝ライド 週末予報", font=font(56, True), fill=INK)
     d.text((64, 118), f"{now.month}/{now.day}（{WD[now.weekday()]}）{now:%H:%M} 作成　Open-Meteo（気象庁・ECMWF・GFS）",
            font=font(26), fill=GRAY)
-    ph, y = 626, 168
-    for r in results:
+    y = 168
+    for r, ph in zip(results, heights):
         draw_panel(d, y, ph, r)
         y += ph + 16
     d.text((64, y + 6), "服装の目安（走る時間の最低気温で）", font=font(26, True), fill=GRAY)
